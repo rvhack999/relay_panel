@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Инструкция — Панель управления реле</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#e2e8f0;--mut:#94a3b8;--acc:#4f8cff;--code:#0b1120}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.6 system-ui,sans-serif;background:var(--bg);color:var(--text)}
+header{
+  position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:12px 20px;
+  background:rgba(30,41,59,0.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)
+}
+h1{font-size:18px;margin:0}
+a.btn{
+  padding:8px 14px;border-radius:8px;background:#475569;color:#fff;text-decoration:none;font-weight:600;
+  transition:filter .2s ease, transform .1s ease
+}
+a.btn:hover{filter:brightness(1.1)}
+a.btn:active{transform:scale(0.96)}
+
+/* --- выпадающее меню --- */
+.menu-wrap{position:relative;display:inline-flex;margin-left:auto}
+.menu-btn{
+  width:38px;height:38px;padding:0;border:0;border-radius:50%;
+  background:transparent;color:var(--text);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .15s, transform .2s ease
+}
+.menu-btn:hover,.menu-btn.active{background:#334155}
+.menu-btn.active{transform:rotate(90deg)}
+.menu-btn svg{width:22px;height:22px;fill:currentColor}
+.dropdown{
+  position:absolute;right:0;top:calc(100% + 6px);min-width:195px;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 10px 25px rgba(0,0,0,.55);padding:6px 0;
+  opacity:0;transform:translateY(-6px) scale(.97);transform-origin:top right;
+  pointer-events:none;transition:opacity .15s ease, transform .15s ease;z-index:20
+}
+.dropdown.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}
+.dropdown a{
+  display:flex;align-items:center;gap:12px;padding:10px 16px;color:var(--text);
+  text-decoration:none;font-size:14px;font-weight:500;transition:background .12s
+}
+.dropdown a:hover{background:#334155}
+.dropdown svg{width:18px;height:18px;fill:var(--mut);flex-shrink:0}
+
+main{max-width:920px;margin:0 auto;padding:20px}
+.doc{
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px 28px;
+  opacity:0;animation:card-in .35s cubic-bezier(0.22,1,0.36,1) forwards
+}
+@keyframes card-in{
+  from{opacity:0;transform:translateY(10px) scale(0.99)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+.doc h1{font-size:22px;margin:0 0 16px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.doc h2{font-size:18px;margin:28px 0 12px;color:#93c5fd}
+.doc h3{font-size:16px;margin:20px 0 8px;color:#cbd5e1}
+.doc h4{font-size:15px;margin:16px 0 6px;color:#e2e8f0}
+.doc p{margin:8px 0}
+.doc ul,.doc ol{margin:8px 0;padding-left:22px}
+.doc li{margin:4px 0}
+.doc hr{border:0;border-top:1px solid var(--line);margin:24px 0}
+.doc code{background:var(--code);padding:2px 6px;border-radius:5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px;color:#7dd3fc}
+.doc pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;margin:12px 0}
+.doc pre code{background:none;padding:0;color:#e2e8f0;font-size:13.5px}
+.doc blockquote{margin:12px 0;padding:10px 14px;border-left:4px solid var(--acc);background:rgba(79,140,255,.1);border-radius:0 8px 8px 0;color:#cbd5e1}
+.doc table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}
+.doc th,.doc td{text-align:left;padding:8px 10px;border:1px solid var(--line)}
+.doc th{background:var(--bg);color:#cbd5e1;font-weight:600}
+.err{background:#7f1d1d;color:#fff;padding:12px 16px;border-radius:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Инструкция по эксплуатации и настройке</h1>
+  <a class="btn" href="/">← Панель управления</a>
+  <div class="menu-wrap">
+    <button id="menuBtn" class="menu-btn" aria-label="Меню" title="Меню">
+      <svg viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+    </button>
+    <nav id="menuDrop" class="dropdown">
+      <a href="/">
+        <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+        <span>Панель управления</span>
+      </a>
+      <a href="/reports.html">
+        <svg viewBox="0 0 24 24"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg>
+        <span>Отчёты</span>
+      </a>
+      <a href="/settings.html">
+        <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        <span>Настройки</span>
+      </a>
+    </nav>
+  </div>
+</header>
+<main>
+  <article class="doc" id="content">Загрузка инструкции…</article>
+</main>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+
+(function initMenu() {
+  const btn = $("#menuBtn"), drop = $("#menuDrop");
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const opened = drop.classList.toggle("open");
+    btn.classList.toggle("active", opened);
+  });
+  document.addEventListener("click", (e) => {
+    if (!drop.contains(e.target) && e.target !== btn) {
+      drop.classList.remove("open"); btn.classList.remove("active");
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { drop.classList.remove("open"); btn.classList.remove("active"); }
+  });
+})();
+
+function esc(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function inlineMd(text) {
+  const codes = [];
+  text = text.replace(/`([^`]+)`/g, (_, c) => {
+    codes.push(`<code>${esc(c)}</code>`);
+    return `\x00C${codes.length - 1}\x00`;
+  });
+  text = esc(text);
+  text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  text = text.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+  text = text.replace(/\x00C(\d+)\x00/g, (_, i) => codes[+i]);
+  return text;
+}
+
+function renderMarkdown(md) {
+  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  let html = "";
+  let inCode = false, codeLines = [];
+  let inList = null;
+  let inTable = false, tableRows = [];
+
+  const flushList = () => {
+    if (inList) { html += `</${inList}>`; inList = null; }
+  };
+  const flushTable = () => {
+    if (!inTable) return;
+    inTable = false;
+    if (tableRows.length < 2) { tableRows = []; return; }
+    const parseRow = r => r.replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+    const headers = parseRow(tableRows[0]);
+    html += "<table><thead><tr>" + headers.map(h => `<th>${inlineMd(h)}</th>`).join("") + "</tr></thead><tbody>";
+    for (let i = 2; i < tableRows.length; i++) {
+      const cells = parseRow(tableRows[i]);
+      html += "<tr>" + headers.map((_, idx) => `<td>${inlineMd(cells[idx] || "")}</td>`).join("") + "</tr>";
+    }
+    html += "</tbody></table>";
+    tableRows = [];
+  };
+
+  for (const line of lines) {
+    if (line.trim().startsWith("```")) {
+      flushList(); flushTable();
+      if (!inCode) {
+        inCode = true; codeLines = [];
+      } else {
+        inCode = false;
+        html += `<pre><code>${esc(codeLines.join("\n"))}</code></pre>`;
+      }
+      continue;
+    }
+    if (inCode) { codeLines.push(line); continue; }
+
+    if (line.trim().startsWith("|") && line.trim().endsWith("|")) {
+      flushList();
+      inTable = true;
+      tableRows.push(line.trim());
+      continue;
+    } else if (inTable) {
+      flushTable();
+    }
+
+    const t = line.trim();
+    if (!t) { flushList(); continue; }
+    if (/^---+$/.test(t)) { flushList(); html += "<hr>"; continue; }
+
+    const hMatch = t.match(/^(#{1,4})\s+(.+)$/);
+    if (hMatch) {
+      flushList();
+      const lvl = hMatch[1].length;
+      html += `<h${lvl}>${inlineMd(hMatch[2])}</h${lvl}>`;
+      continue;
+    }
+
+    if (t.startsWith("> ")) {
+      flushList();
+      html += `<blockquote>${inlineMd(t.slice(2))}</blockquote>`;
+      continue;
+    }
+
+    const ulMatch = line.match(/^\s*[-*]\s+(.+)$/);
+    if (ulMatch) {
+      if (inList !== "ul") { flushList(); inList = "ul"; html += "<ul>"; }
+      html += `<li>${inlineMd(ulMatch[1])}</li>`;
+      continue;
+    }
+
+    const olMatch = line.match(/^\s*\d+\.\s+(.+)$/);
+    if (olMatch) {
+      if (inList !== "ol") { flushList(); inList = "ol"; html += "<ol>"; }
+      html += `<li>${inlineMd(olMatch[1])}</li>`;
+      continue;
+    }
+
+    flushList();
+    html += `<p>${inlineMd(t)}</p>`;
+  }
+
+  flushList();
+  flushTable();
+  return html;
+}
+
+(async () => {
+  const el = document.getElementById("content");
+  try {
+    const r = await fetch("/readme");
+    if (!r.ok) throw new Error("Файл README.md не найден на сервере");
+    const md = await r.text();
+    el.innerHTML = renderMarkdown(md);
+  } catch (e) {
+    el.innerHTML = `<div class="err">Не удалось загрузить инструкцию: ${esc(e.message)}</div>`;
+  }
+})();
+</script>
+</body>
+</html>

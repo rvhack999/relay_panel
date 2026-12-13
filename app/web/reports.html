@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Отчёты — Панель управления реле</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#e2e8f0;--mut:#94a3b8;--ok:#16a34a;--off:#dc2626;--warn:#f59e0b;--acc:#4f8cff}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--text)}
+header{
+  position:sticky;top:0;z-index:5;
+  display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:12px 20px;
+  background:rgba(30,41,59,0.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)
+}
+h1{font-size:18px;margin:0}
+a.btn,button{
+  padding:8px 14px;border-radius:8px;border:0;background:#475569;color:#fff;
+  text-decoration:none;font-weight:600;cursor:pointer;font:inherit;
+  transition:background-color .2s ease, transform .1s ease, filter .2s ease, box-shadow .2s ease
+}
+a.btn:hover,button:hover:not(:disabled){filter:brightness(1.1)}
+a.btn:active,button:active:not(:disabled){transform:scale(0.96)}
+button.acc,a.acc{background:var(--acc);box-shadow:0 2px 10px rgba(79,140,255,.25)}
+
+/* --- выпадающее меню --- */
+.menu-wrap{position:relative;display:inline-flex;margin-left:auto}
+.menu-btn{
+  width:38px;height:38px;padding:0;border:0;border-radius:50%;
+  background:transparent;color:var(--text);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .15s, transform .2s ease
+}
+.menu-btn:hover,.menu-btn.active{background:#334155}
+.menu-btn.active{transform:rotate(90deg)}
+.menu-btn svg{width:22px;height:22px;fill:currentColor}
+.dropdown{
+  position:absolute;right:0;top:calc(100% + 6px);min-width:195px;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 10px 25px rgba(0,0,0,.55);padding:6px 0;
+  opacity:0;transform:translateY(-6px) scale(.97);transform-origin:top right;
+  pointer-events:none;transition:opacity .15s ease, transform .15s ease;z-index:20
+}
+.dropdown.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}
+.dropdown a{
+  display:flex;align-items:center;gap:12px;padding:10px 16px;color:var(--text);
+  text-decoration:none;font-size:14px;font-weight:500;transition:background .12s
+}
+.dropdown a:hover{background:#334155}
+.dropdown svg{width:18px;height:18px;fill:var(--mut);flex-shrink:0}
+
+main{max-width:1000px;margin:0 auto;padding:20px;display:grid;gap:20px}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;
+  opacity:0;animation:card-in .35s cubic-bezier(0.22,1,0.36,1) forwards;
+  transition:border-color .25s ease, box-shadow .25s ease
+}
+.card:nth-child(1){animation-delay:0ms}
+.card:nth-child(2){animation-delay:50ms}
+.card:nth-child(3){animation-delay:100ms}
+.card:nth-child(4){animation-delay:150ms}
+.card:nth-child(5){animation-delay:200ms}
+.card:nth-child(6){animation-delay:250ms}
+.card:hover{border-color:#475569;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+@keyframes card-in{
+  from{opacity:0;transform:translateY(10px) scale(0.99)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+
+h2{font-size:16px;margin:0 0 12px}
+.toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:13px;color:var(--mut)}
+select{
+  background:#0f172a;border:1px solid var(--line);border-radius:8px;color:var(--text);
+  padding:8px 10px;font:inherit;min-width:160px;transition:border-color .2s ease
+}
+select:focus{outline:none;border-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+tbody tr{transition:background-color .15s ease}
+tbody tr:hover{background:rgba(255,255,255,.03)}
+th{color:var(--mut);font-weight:500}
+.badge{padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600;display:inline-block}
+.badge.on{background:#14532d;color:#86efac}
+.badge.off{background:#7f1d1d;color:#fca5a5}
+.badge.warn{background:#78350f;color:#fde68a}
+.chart-wrap{background:var(--card);border-radius:8px;overflow-x:auto;text-align:center}
+.chart-wrap img{max-width:100%;height:auto;display:block;margin:0 auto;transition:opacity .3s ease}
+.chart-wrap img.loading{opacity:.35}
+.mut{color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Отчёты и статистика</h1>
+  <a class="btn" href="/">← Панель управления</a>
+  <div class="menu-wrap">
+    <button id="menuBtn" class="menu-btn" aria-label="Меню" title="Меню">
+      <svg viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+    </button>
+    <nav id="menuDrop" class="dropdown">
+      <a href="/">
+        <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+        <span>Панель управления</span>
+      </a>
+      <a href="/help.html">
+        <svg viewBox="0 0 24 24"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg>
+        <span>Инструкция</span>
+      </a>
+      <a href="/settings.html">
+        <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        <span>Настройки</span>
+      </a>
+    </nav>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <div class="toolbar">
+      <div class="field">
+        <label>Период</label>
+        <select id="hours">
+          <option value="1">Последний 1 час</option>
+          <option value="6">Последние 6 часов</option>
+          <option value="12">Последние 12 часов</option>
+          <option value="24" selected>Последние 24 часа</option>
+          <option value="72">Последние 3 суток</option>
+          <option value="168">Последние 7 дней</option>
+          <option value="720">Последние 30 дней</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Устройство</label>
+        <select id="relayFilter">
+          <option value="">Все устройства</option>
+        </select>
+      </div>
+      <button class="acc" id="btnRefresh">Обновить</button>
+      <a class="btn" id="btnCsv" href="/relays/export/csv?hours=24">Скачать CSV (Excel)</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>График работы каналов</h2>
+    <div class="chart-wrap">
+      <img id="chartImg" alt="График наработки">
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Сводка наработки за период</h2>
+    <table>
+      <thead><tr><th>Реле</th><th>Канал</th><th>Группа</th><th>Время работы</th><th>Включений</th></tr></thead>
+      <tbody id="summaryRows"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Надёжность связи за период</h2>
+    <table>
+      <thead><tr><th>Реле</th><th>Статус</th><th>Обрывов связи</th><th>Время простоя</th><th>Доступность (Uptime)</th></tr></thead>
+      <tbody id="linkRows"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Системный журнал (связь и автотаймер)</h2>
+    <table>
+      <thead><tr><th>Дата и время</th><th>Реле</th><th>Событие</th><th>Подробности</th></tr></thead>
+      <tbody id="sysRows"></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>Последние 50 переключений</h2>
+    <table>
+      <thead><tr><th>Дата и время</th><th>Реле</th><th>Канал</th><th>Состояние</th></tr></thead>
+      <tbody id="historyRows"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+let groupMap = {};
+
+(function initMenu() {
+  const btn = $("#menuBtn"), drop = $("#menuDrop");
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const opened = drop.classList.toggle("open");
+    btn.classList.toggle("active", opened);
+  });
+  document.addEventListener("click", (e) => {
+    if (!drop.contains(e.target) && e.target !== btn) {
+      drop.classList.remove("open"); btn.classList.remove("active");
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { drop.classList.remove("open"); btn.classList.remove("active"); }
+  });
+})();
+
+function fmtDuration(sec) {
+  sec = Math.round(sec);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h} ч ${String(m).padStart(2, "0")} мин`;
+  if (m > 0) return `${m} мин ${String(s).padStart(2, "0")} с`;
+  return `${s} с`;
+}
+
+function fmtTime(ts) {
+  return new Date(ts * 1000).toLocaleString("ru-RU");
+}
+
+async function loadDevices() {
+  try {
+    const devs = await fetch("/devices").then(r => r.json());
+    devs.sort((a, b) =>
+      a.name.localeCompare(b.name, "ru", { numeric: true, sensitivity: "base" })
+    );
+    const sel = $("#relayFilter");
+    for (const d of devs) {
+      const opt = document.createElement("option");
+      opt.value = d.name;
+      opt.textContent = d.name;
+      sel.appendChild(opt);
+      (d.groups || []).forEach((g, idx) => {
+        groupMap[`${d.name}:${idx + 1}`] = g;
+      });
+    }
+  } catch {}
+}
+
+async function refresh() {
+  const hours = $("#hours").value;
+  const relay = $("#relayFilter").value;
+  const q = `hours=${encodeURIComponent(hours)}${relay ? `&relay=${encodeURIComponent(relay)}` : ""}`;
+
+  $("#btnCsv").href = `/relays/export/csv?${q}`;
+  const img = $("#chartImg");
+  img.classList.add("loading");
+  img.onload = () => img.classList.remove("loading");
+  img.onerror = () => img.classList.remove("loading");
+  img.src = `/relays/chart.png?${q}&_t=${Date.now()}`;
+
+  try {
+    let summary = await fetch(`/relays/summary?hours=${encodeURIComponent(hours)}`).then(r => r.json());
+    if (relay) summary = summary.filter(r => r.relay === relay);
+    summary.sort((a, b) =>
+      a.relay.localeCompare(b.relay, "ru", { numeric: true, sensitivity: "base" }) || (a.channel - b.channel)
+    );
+    const tb = $("#summaryRows");
+    tb.innerHTML = summary.length ? "" : `<tr><td colspan="5" class="mut">Нет данных за выбранный период</td></tr>`;
+    for (const row of summary) {
+      const tr = document.createElement("tr");
+      const grp = groupMap[`${row.relay}:${row.channel}`] || "—";
+      tr.innerHTML = `<td><b>${row.relay}</b></td><td>Канал ${row.channel}</td><td>${grp}</td><td>${fmtDuration(row.on_sec)}</td><td>${row.switches}</td>`;
+      tb.appendChild(tr);
+    }
+  } catch {}
+
+  try {
+    let links = await fetch(`/relays/link_summary?hours=${encodeURIComponent(hours)}`).then(r => r.json());
+    if (relay) links = links.filter(r => r.relay === relay);
+    links.sort((a, b) =>
+      a.relay.localeCompare(b.relay, "ru", { numeric: true, sensitivity: "base" })
+    );
+    const tb = $("#linkRows");
+    tb.innerHTML = links.length ? "" : `<tr><td colspan="5" class="mut">Нет устройств</td></tr>`;
+    for (const row of links) {
+      const tr = document.createElement("tr");
+      const stBadge = row.currently_offline
+        ? `<span class="badge off">Нет связи</span>`
+        : `<span class="badge on">В сети</span>`;
+      tr.innerHTML = `<td><b>${row.relay}</b></td><td>${stBadge}</td><td>${row.drops}</td><td>${fmtDuration(row.downtime_sec)}</td><td>${row.uptime_pct}%</td>`;
+      tb.appendChild(tr);
+    }
+  } catch {}
+
+  try {
+    let sys = await fetch("/relays/sys_history?limit=50").then(r => r.json());
+    if (relay) sys = sys.filter(e => e.relay === relay);
+    const tb = $("#sysRows");
+    tb.innerHTML = sys.length ? "" : `<tr><td colspan="4" class="mut">Системных событий нет</td></tr>`;
+    const kindLabels = {
+      offline: `<span class="badge off">Обрыв связи</span>`,
+      online: `<span class="badge on">Связь есть</span>`,
+      auto_off: `<span class="badge warn">Автотаймер</span>`,
+    };
+    for (const ev of sys) {
+      const tr = document.createElement("tr");
+      const badge = kindLabels[ev.kind] || ev.kind;
+      tr.innerHTML = `<td>${fmtTime(ev.ts)}</td><td><b>${ev.relay}</b></td><td>${badge}</td><td>${ev.details}</td>`;
+      tb.appendChild(tr);
+    }
+  } catch {}
+
+  try {
+    let hist = await fetch("/relays/history?limit=50").then(r => r.json());
+    if (relay) hist = hist.filter(e => e.relay === relay);
+    const tb = $("#historyRows");
+    tb.innerHTML = hist.length ? "" : `<tr><td colspan="4" class="mut">Журнал пуст</td></tr>`;
+    for (const ev of hist) {
+      const tr = document.createElement("tr");
+      const ch = ev.channel + 1;
+      const grp = groupMap[`${ev.relay}:${ch}`];
+      const badge = ev.state
+        ? `<span class="badge on">ВКЛ</span>`
+        : `<span class="badge off">ВЫКЛ</span>`;
+      tr.innerHTML = `<td>${fmtTime(ev.ts)}</td><td><b>${ev.relay}</b></td><td>Канал ${ch}${grp ? ` (${grp})` : ""}</td><td>${badge}</td>`;
+      tb.appendChild(tr);
+    }
+  } catch {}
+}
+
+$("#hours").addEventListener("change", refresh);
+$("#relayFilter").addEventListener("change", refresh);
+$("#btnRefresh").addEventListener("click", refresh);
+
+(async () => {
+  await loadDevices();
+  await refresh();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+services:
+  backend:
+    build: .
+    container_name: relay-backend
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - relay-data:/app/data
+    environment:
+      - RELAY_DB=/app/data/events.db
+      - RELAY_TIMEOUT=2.0
+      - RELAY_POLL_PERIOD=2
+      - RELAY_KEEPALIVE=10
+      - ADMIN_USER=admin
+      - ADMIN_PASS=storm35020
+    # --- режим разработки: правки devices.py подхватываются сами ---
+    # command: uvicorn app.main:app --host 0.0.0.0 --port 8081 --reload
+    # volumes для разработки: добавить "- ./app:/app/app"
+
+volumes:
+  relay-data:

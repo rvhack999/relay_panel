@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Панель управления реле</title>
+<style>
+:root {
+  --bg: #0f172a; --card: #1e293b; --line: #334155;
+  --text: #e2e8f0; --mut: #94a3b8;
+  --ok: #16a34a; --off: #dc2626; --warn: #f59e0b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+header {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px;
+  padding: 12px 20px; background: rgba(30, 41, 59, 0.92); backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+h1 { font-size: 18px; margin: 0; }
+.conn { display: flex; align-items: center; gap: 8px; color: var(--mut); font-size: 14px; }
+
+/* --- анимация индикаторов связи --- */
+.dot {
+  position: relative; width: 10px; height: 10px; border-radius: 50%;
+  background: #64748b; display: inline-block; flex-shrink: 0;
+  transition: background-color .3s ease, box-shadow .3s ease;
+}
+.dot.ok { background: #22c55e; box-shadow: 0 0 8px rgba(34, 197, 94, .7); }
+.dot.ok::after {
+  content: ""; position: absolute; inset: -3px; border-radius: 50%;
+  border: 1.5px solid #22c55e; opacity: 0;
+  animation: ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.dot.bad {
+  background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, .7);
+  animation: pulse-bad 1.6s ease-in-out infinite;
+}
+@keyframes ping {
+  0% { transform: scale(0.8); opacity: 0.75; }
+  80%, 100% { transform: scale(2.1); opacity: 0; }
+}
+@keyframes pulse-bad {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@property --glow-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@property --glow {
+  syntax: '<color>';
+  initial-value: #475569;
+  inherits: false;
+}
+
+@property --glow-mid {
+  syntax: '<color>';
+  initial-value: rgba(71, 85, 105, 0.55);
+  inherits: false;
+}
+
+@property --glow-tail {
+  syntax: '<color>';
+  initial-value: rgba(71, 85, 105, 0.22);
+  inherits: false;
+}
+
+@property --neon-alpha {
+  syntax: '<number>';
+  initial-value: 0.35;
+  inherits: false;
+}
+
+@property --btn-bg {
+  syntax: '<color>';
+  initial-value: #1e293b;
+  inherits: false;
+}
+
+.global-controls { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.ctl {
+  --btn-bg: #1e293b;
+  --glow: #64748b;
+  --glow-mid: rgba(100, 116, 139, 0.55);
+  --glow-tail: rgba(100, 116, 139, 0.22);
+  --neon-color: rgba(100, 116, 139, var(--neon-alpha));
+  position: relative;
+  min-width: 118px; padding: 9px 16px; border-radius: 9px;
+  border: 1.75px solid transparent;
+  font-weight: 600; color: var(--text); cursor: pointer;
+  background-color: var(--btn-bg);
+  background-image: linear-gradient(var(--btn-bg), var(--btn-bg)),
+                    linear-gradient(var(--glow), var(--glow));
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  transition: --glow .45s ease, --glow-mid .45s ease, --glow-tail .45s ease, color .3s ease, transform .1s ease, opacity .2s ease;
+}
+.ctl:active:not(:disabled) { transform: scale(0.96); }
+
+/* --- сбалансированная неоновая пульсирующая подсветка по окончании операции --- */
+.ctl.on {
+  --glow: #4ade80;
+  --glow-mid: rgba(74, 222, 128, 0.65);
+  --glow-tail: rgba(34, 197, 94, 0.25);
+  --neon-color: rgba(74, 222, 128, var(--neon-alpha));
+  color: #dcfce7;
+  box-shadow: 0 0 16px var(--neon-color), inset 0 0 10px var(--neon-color);
+  animation: neon-pulse 3s ease-in-out infinite;
+}
+.ctl.off {
+  --glow: #f87171;
+  --glow-mid: rgba(248, 113, 113, 0.65);
+  --glow-tail: rgba(239, 68, 68, 0.25);
+  --neon-color: rgba(248, 113, 113, var(--neon-alpha));
+  color: #fee2e2;
+  box-shadow: 0 0 16px var(--neon-color), inset 0 0 10px var(--neon-color);
+  animation: neon-pulse 3s ease-in-out infinite;
+}
+.ctl.mixed {
+  --glow: #fbbf24;
+  --glow-mid: rgba(251, 191, 36, 0.65);
+  --glow-tail: rgba(245, 158, 11, 0.25);
+  --neon-color: rgba(251, 191, 36, var(--neon-alpha));
+  color: #fef3c7;
+  box-shadow: 0 0 16px var(--neon-color), inset 0 0 10px var(--neon-color);
+  animation: neon-pulse 3s ease-in-out infinite;
+}
+.ctl:disabled { opacity: .45; cursor: default; box-shadow: none; animation: none; color: var(--mut); }
+
+@keyframes neon-pulse {
+  0%, 100% { --neon-alpha: 0.16; }
+  50% { --neon-alpha: 0.56; }
+}
+
+/* --- бегущий огонёк вокруг активной групповой кнопки во время выполнения --- */
+.ctl.staging {
+  background-image: linear-gradient(var(--btn-bg), var(--btn-bg)),
+                    conic-gradient(
+                      from var(--glow-angle),
+                      var(--line) 0deg,
+                      var(--line) 110deg,
+                      var(--glow-tail) 185deg,
+                      var(--glow-mid) 265deg,
+                      var(--glow) 335deg,
+                      var(--line) 360deg
+                    );
+  box-shadow: 0 0 12px var(--neon-color);
+  animation: spin-glow 6.4s linear infinite;
+}
+
+/* --- выпадающее меню в стиле Android --- */
+.menu-wrap { position: relative; display: inline-flex; }
+.menu-btn {
+  width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .15s, transform .2s ease;
+}
+.menu-btn.active { background: #334155; transform: rotate(90deg); }
+.menu-btn svg { width: 22px; height: 22px; fill: currentColor; }
+.dropdown {
+  position: absolute; right: 0; top: calc(100% + 6px); min-width: 185px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, .55); padding: 6px 0;
+  opacity: 0; transform: translateY(-6px) scale(.97); transform-origin: top right;
+  pointer-events: none; transition: opacity .15s ease, transform .15s ease;
+  z-index: 20;
+}
+.dropdown.open {
+  opacity: 1; transform: translateY(0) scale(1); pointer-events: auto;
+}
+.dropdown a {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 16px; color: var(--text); text-decoration: none;
+  font-size: 14px; font-weight: 500;
+}
+.dropdown a:active { background: #334155; }
+.dropdown svg { width: 18px; height: 18px; fill: var(--mut); flex-shrink: 0; }
+
+/* --- сетка и карточки устройств с удлинённым шлейфом огонька --- */
+main { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; padding: 20px; }
+
+.card {
+  --glow: #475569;
+  --glow-mid: rgba(71, 85, 105, 0.55);
+  --glow-tail: rgba(71, 85, 105, 0.22);
+  position: relative;
+  border-radius: 13px;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--glow-angle),
+    var(--line) 0deg,
+    var(--line) 110deg,
+    var(--glow-tail) 185deg,
+    var(--glow-mid) 265deg,
+    var(--glow) 335deg,
+    var(--line) 360deg
+  );
+  animation: card-in .35s cubic-bezier(0.22, 1, 0.36, 1) backwards, spin-glow 6.4s linear infinite;
+  transition: --glow .5s ease, --glow-mid .5s ease, --glow-tail .5s ease, box-shadow .5s ease;
+}
+
+.card-inner {
+  background: var(--card);
+  border-radius: 11.5px;
+  padding: 12px;
+  height: 100%;
+}
+
+/* Плавная смена цветов без перезапуска spin-glow */
+.card.st-on {
+  --glow: #4ade80;
+  --glow-mid: rgba(74, 222, 128, 0.58);
+  --glow-tail: rgba(34, 197, 94, 0.24);
+  box-shadow: 0 4px 18px rgba(22, 163, 74, 0.16);
+}
+.card.st-mixed {
+  --glow: #fbbf24;
+  --glow-mid: rgba(251, 191, 36, 0.58);
+  --glow-tail: rgba(245, 158, 11, 0.24);
+  box-shadow: 0 4px 18px rgba(245, 158, 11, 0.15);
+}
+.card.st-off {
+  --glow: #60a5fa;
+  --glow-mid: rgba(96, 165, 250, 0.55);
+  --glow-tail: rgba(59, 130, 246, 0.22);
+}
+.card.st-offline {
+  --glow: #f87171;
+  --glow-mid: rgba(248, 113, 113, 0.6);
+  --glow-tail: rgba(239, 68, 68, 0.26);
+  box-shadow: 0 4px 18px rgba(220, 38, 38, 0.18);
+}
+
+@keyframes spin-glow {
+  to { --glow-angle: 360deg; }
+}
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.rname { font-weight: 600; }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* --- кнопки каналов --- */
+.ch {
+  position: relative; overflow: hidden;
+  display: flex; flex-direction: column; gap: 2px; align-items: center;
+  padding: 10px 6px; border: 0; border-radius: 8px; cursor: pointer; color: #fff; font-weight: 600;
+  transition: background-color .25s ease, transform .1s ease, box-shadow .25s ease, opacity .2s ease;
+}
+.ch:active:not(:disabled) { transform: scale(0.95); }
+.ch .lbl { font-size: 12px; font-weight: 400; opacity: .85; }
+.ch .st { font-size: 14px; }
+.ch.on {
+  background: var(--ok);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 12px rgba(22, 163, 74, .35);
+}
+.ch.off { background: var(--off); }
+.ch.dead { background: #334155; color: var(--mut); cursor: default; box-shadow: none; }
+.ch:disabled { opacity: .65; cursor: default; }
+
+/* --- всплывающее уведомление --- */
+#toast {
+  position: fixed; bottom: 16px; left: 50%;
+  transform: translate(-50%, 16px);
+  background: #7f1d1d; color: #fff; padding: 10px 18px; border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+  opacity: 0; transition: opacity .25s ease, transform .25s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none; max-width: 90vw; z-index: 30;
+}
+#toast.info { background: #1e3a8a; border: 1px solid #3b82f6; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Панель управления реле</h1>
+  <div class="conn">
+    <span class="dot" id="connDot"></span><span id="connText">подключение…</span>
+  </div>
+  <div class="global-controls" id="globalControls">
+    <button id="btnAll" class="ctl">Все</button>
+  </div>
+  <div class="menu-wrap">
+    <button id="menuBtn" class="menu-btn" aria-label="Меню" title="Меню">
+      <svg viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+    </button>
+    <nav id="menuDrop" class="dropdown">
+      <a href="/reports.html">
+        <svg viewBox="0 0 24 24"><path d="M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z"/></svg>
+        <span>Отчёты</span>
+      </a>
+      <a href="/help.html">
+        <svg viewBox="0 0 24 24"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg>
+        <span>Инструкция</span>
+      </a>
+      <a href="/settings.html">
+        <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        <span>Настройки</span>
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main id="cards"></main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+
+const $ = (s, r = document) => r.querySelector(s);
+
+let devicesList = [];    // [{name, groups}] — порядок карточек
+let relays = {};         // name -> [bool, bool] | "unreachable"
+let groupChannels = {};  // группа -> [[имя, индексКанала], ...]
+let ws = null;
+let wsRetry = 2000;
+let stagedRunning = false;
+let activeTarget = null; // "all" | имя группы, которую нажали
+const busy = new Set();  // "имя:канал" — запросы в полёте
+
+// --- логика выпадающего меню (Android overflow menu) ---
+(function initMenu() {
+  const btn = $("#menuBtn");
+  const drop = $("#menuDrop");
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const opened = drop.classList.toggle("open");
+    btn.classList.toggle("active", opened);
+  });
+  document.addEventListener("click", (e) => {
+    if (!drop.contains(e.target) && e.target !== btn) {
+      drop.classList.remove("open");
+      btn.classList.remove("active");
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      drop.classList.remove("open");
+      btn.classList.remove("active");
+    }
+  });
+})();
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    let msg = "ошибка " + r.status;
+    try {
+      const d = await r.json();
+      msg = typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail);
+    } catch {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+
+let toastTimer;
+function toast(msg, isInfo = false) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = (isInfo ? "info " : "") + "show";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 4500);
+}
+
+// --- индикатор связи с сервером ---
+function setConn(ok) {
+  $("#connDot").className = "dot" + (ok === true ? " ok" : ok === false ? " bad" : "");
+  $("#connText").textContent =
+    ok === true ? "на связи" : ok === false ? "нет связи с сервером" : "подключение…";
+}
+
+// --- WebSocket с автопереподключением ---
+function connect() {
+  setConn(null);
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  try {
+    ws = new WebSocket(proto + "://" + location.host + "/ws");
+  } catch {
+    return scheduleReconnect();
+  }
+  ws.onopen = () => { wsRetry = 2000; setConn(true); };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "snapshot") {
+      relays = m.relays;
+      render();
+    } else if (m.type === "unreachable") {
+      relays[m.relay] = "unreachable";
+      render();
+    } else if (m.type === "staged") {
+      stagedRunning = m.running;
+      if (!stagedRunning) activeTarget = null;
+      renderHeader();
+    } else if (m.type === "notice") {
+      toast(m.text, true);
+    } else if (m.type === "state") {
+      if (!Array.isArray(relays[m.relay])) {
+        relays[m.relay] = [false, false];
+      }
+      relays[m.relay][m.channel - 1] = m.state;
+      render();
+    }
+  };
+  ws.onclose = () => { setConn(false); scheduleReconnect(); };
+  ws.onerror = () => ws.close();
+}
+function scheduleReconnect() {
+  setTimeout(connect, wsRetry);
+  wsRetry = Math.min(wsRetry * 2, 30000);
+}
+
+// --- построение карточек из списка устройств ---
+function buildCards() {
+  const grid = $("#cards");
+  grid.innerHTML = "";
+  devicesList.forEach((d, index) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    const delay = Math.min(index * 25, 350);
+    card.style.animationDelay = `${delay}ms, 0s`;
+
+    const inner = document.createElement("div");
+    inner.className = "card-inner";
+
+    const head = document.createElement("div");
+    head.className = "card-head";
+    const dot = document.createElement("span");
+    dot.className = "dot rdot";
+    dot.title = "";
+    const nameEl = document.createElement("span");
+    nameEl.className = "rname";
+    nameEl.textContent = d.name;
+    head.append(dot, nameEl);
+
+    const btns = document.createElement("div");
+    btns.className = "btns";
+    d.groups.forEach((g, idx) => {
+      const b = document.createElement("button");
+      b.className = "ch";
+      const lbl = document.createElement("span");
+      lbl.className = "lbl";
+      lbl.textContent = g;
+      const st = document.createElement("span");
+      st.className = "st";
+      st.textContent = "—";
+      b.append(lbl, st);
+      b.addEventListener("click", () => toggleChannel(d.name, idx, b));
+      btns.appendChild(b);
+    });
+
+    inner.append(head, btns);
+    card.appendChild(inner);
+    grid.appendChild(card);
+    d._card = card;
+  });
+}
+
+// --- отрисовка состояния ---
+function render() {
+  for (const d of devicesList) {
+    const st = relays[d.name];
+    const dot = d._card.querySelector(".rdot");
+    const btns = [...d._card.querySelectorAll(".ch")];
+    d._card.classList.remove("st-on", "st-off", "st-mixed", "st-offline");
+
+    if (st === "unreachable") {
+      d._card.classList.add("st-offline");
+      dot.className = "dot rdot bad";
+      dot.title = "нет связи с реле";
+      btns.forEach(b => {
+        b.className = "ch dead";
+        b.disabled = true;
+        b.querySelector(".st").textContent = "нет связи";
+      });
+    } else if (Array.isArray(st)) {
+      const activeCount = d.groups.filter((_, i) => st[i]).length;
+      if (activeCount === d.groups.length && activeCount > 0) {
+        d._card.classList.add("st-on");
+      } else if (activeCount > 0) {
+        d._card.classList.add("st-mixed");
+      } else {
+        d._card.classList.add("st-off");
+      }
+
+      dot.className = "dot rdot ok";
+      dot.title = "реле на связи";
+      btns.forEach((b, i) => {
+        if (busy.has(d.name + ":" + i)) return;
+        b.disabled = false;
+        b.className = "ch " + (st[i] ? "on" : "off");
+        b.querySelector(".st").textContent = st[i] ? "ВКЛ" : "ВЫКЛ";
+      });
+    }
+  }
+  renderHeader();
+}
+
+// --- подсчёт состояния набора каналов ---
+function countState(members) {
+  let on = 0, total = 0, known = 0;
+  for (const [n, idx] of members) {
+    total++;
+    const st = relays[n];
+    if (!Array.isArray(st)) continue;
+    known++;
+    if (st[idx]) on++;
+  }
+  return { on, total, known, unknown: total - known };
+}
+
+// --- кнопка «Все» ---
+function paintAll(btn, members) {
+  const s = countState(members);
+  if (s.known === 0) {
+    btn.className = "ctl";
+    btn.textContent = "Все";
+    btn.disabled = true;
+    return;
+  }
+  let cls;
+  if (s.on === s.known) cls = "on";
+  else if (s.on === 0) cls = "off";
+  else cls = "mixed";
+  const isRunning = stagedRunning && (activeTarget === "all" || activeTarget === null);
+  btn.className = "ctl " + cls + (isRunning ? " staging" : "");
+  btn.textContent = isRunning ? "Все (пуск…)" : "Все";
+  btn.disabled = false;
+}
+
+// --- кнопки групп: счётчик "05/30" ---
+function paintGroup(btn, members, name) {
+  const s = countState(members);
+  if (s.known === 0) {
+    btn.className = "ctl";
+    btn.textContent = name;
+    btn.disabled = true;
+    return;
+  }
+  let cls;
+  if (s.on === s.known) cls = "on";
+  else if (s.on === 0) cls = "off";
+  else cls = "mixed";
+  const isRunning = stagedRunning && (activeTarget === name || activeTarget === "all" || activeTarget === null);
+  btn.className = "ctl " + cls + (isRunning ? " staging" : "");
+  const counter = String(s.on).padStart(2, "0") + "/" + String(s.known).padStart(2, "0");
+  btn.textContent = name + ": " + counter + (isRunning ? " …" : "");
+  btn.disabled = false;
+}
+
+function renderHeader() {
+  const allPairs = devicesList.flatMap(d => d.groups.map((_, i) => [d.name, i]));
+  paintAll($("#btnAll"), allPairs);
+  for (const g of Object.keys(groupChannels)) {
+    const b = document.getElementById("btn-" + g);
+    if (b) paintGroup(b, groupChannels[g], g);
+  }
+}
+
+// --- действия ---
+async function toggleChannel(name, idx, btn) {
+  if (busy.has(name + ":" + idx)) return;
+  const st = relays[name];
+  if (!Array.isArray(st)) return;
+  const target = st[idx] ? "off" : "on";
+  const old = [...st];
+  busy.add(name + ":" + idx);
+  relays[name][idx] = (target === "on");
+  render();
+  btn.disabled = true;
+  try {
+    await api(`/relays/${encodeURIComponent(name)}/${target}?channel=${idx + 1}`,
+      { method: "POST" });
+  } catch (e) {
+    relays[name] = old;
+    toast("Ошибка: " + e.message);
+  }
+  busy.delete(name + ":" + idx);
+  render();
+}
+
+async function toggleHeader(members, urlBase, btn, key) {
+  let anyOn = false;
+  for (const [n, idx] of members) {
+    const st = relays[n];
+    if (Array.isArray(st) && st[idx]) { anyOn = true; break; }
+  }
+  const target = (anyOn || stagedRunning) ? "off" : "on";
+  if (target === "on") activeTarget = key;
+  btn.disabled = true;
+  btn.classList.add("staging");
+  try {
+    const res = await api(`${urlBase}/${target}`, { method: "POST" });
+    if (res && Array.isArray(res.skipped) && res.skipped.length > 0) {
+      toast(`Выполнено (нет связи с: ${res.skipped.join(", ")})`, true);
+    }
+  } catch (e) {
+    if (target === "on") activeTarget = null;
+    toast("Ошибка: " + e.message);
+  }
+  btn.disabled = false;
+  render();
+}
+
+// --- периодическая сверка доступности реле ---
+async function pollStatus() {
+  try {
+    relays = await api("/relays");
+    render();
+  } catch {}
+}
+
+// --- запуск ---
+(async function init() {
+  try {
+    devicesList = await api("/devices");
+    devicesList.sort((a, b) =>
+      a.name.localeCompare(b.name, "ru", { numeric: true, sensitivity: "base" })
+    );
+  } catch (e) {
+    toast("Не удалось загрузить список устройств: " + e.message);
+    devicesList = [];
+  }
+  groupChannels = {};
+  for (const d of devicesList) {
+    d.groups.forEach((g, i) => {
+      (groupChannels[g] ??= []).push([d.name, i]);
+    });
+  }
+  buildCards();
+  const gc = $("#globalControls");
+  for (const g of Object.keys(groupChannels)) {
+    const b = document.createElement("button");
+    b.id = "btn-" + g;
+    b.className = "ctl";
+    b.addEventListener("click", () =>
+      toggleHeader(groupChannels[g], `/relays/groups/${encodeURIComponent(g)}`, b, g));
+    gc.appendChild(b);
+  }
+  $("#btnAll").addEventListener("click", () =>
+    toggleHeader(devicesList.flatMap(d => d.groups.map((_, i) => [d.name, i])), "/relays/all", $("#btnAll"), "all"));
+  try { relays = await api("/relays"); } catch {}
+  render();
+  connect();
+  setInterval(pollStatus, 10000);
+})();
+</script>
+</body>
+</html>
