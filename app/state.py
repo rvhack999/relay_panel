@@ -20,12 +20,13 @@ class StateStore:
             )"""
         )
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_events ON events(relay, ts)")
+
         self._conn.execute(
             """CREATE TABLE IF NOT EXISTS sys_events (
                 ts REAL NOT NULL,
                 relay TEXT NOT NULL,
                 kind TEXT NOT NULL,
-                details TEXT NOT NULL
+                detail TEXT NOT NULL
             )"""
         )
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_sys_events ON sys_events(relay, ts)")
@@ -38,74 +39,12 @@ class StateStore:
         )
         self._conn.commit()
 
-    def add_sys(self, ts: float, relay: str, kind: str, details: str = ""):
-        """Запись системного события: offline, online, auto_off."""
+    def add_sys_event(self, ts: float, relay: str, kind: str, detail: str):
         self._conn.execute(
-            "INSERT INTO sys_events (ts, relay, kind, details) VALUES (?, ?, ?, ?)",
-            (ts, relay, kind, details),
+            "INSERT INTO sys_events (ts, relay, kind, detail) VALUES (?, ?, ?, ?)",
+            (ts, relay, kind, detail),
         )
         self._conn.commit()
-
-    def recent_sys(self, limit: int = 100) -> list[dict]:
-        rows = self._conn.execute(
-            """SELECT ts, relay, kind, details FROM sys_events
-               ORDER BY ts DESC LIMIT ?""", (limit,)
-        ).fetchall()
-        return [
-            {"ts": ts, "relay": r, "kind": k, "details": d}
-            for ts, r, k, d in rows
-        ]
-
-    def link_summary(self, since_ts: float, relay_names: list[str]) -> list[dict]:
-        """Статистика надёжности связи за период: число обрывов, время простоя и Uptime %."""
-        now = time.time()
-        period_sec = max(now - since_ts, 1.0)
-        out = []
-
-        for r in relay_names:
-            # Статус связи перед началом периода
-            row = self._conn.execute(
-                """SELECT kind FROM sys_events
-                   WHERE relay = ? AND kind IN ('offline', 'online') AND ts < ?
-                   ORDER BY ts DESC LIMIT 1""",
-                (r, since_ts),
-            ).fetchone()
-            was_offline = (row is not None and row[0] == "offline")
-
-            events = self._conn.execute(
-                """SELECT ts, kind FROM sys_events
-                   WHERE relay = ? AND kind IN ('offline', 'online') AND ts >= ?
-                   ORDER BY ts ASC""",
-                (r, since_ts),
-            ).fetchall()
-
-            offline_start = since_ts if was_offline else None
-            downtime = 0.0
-            drops = 0
-
-            for ts, kind in events:
-                if kind == "offline":
-                    drops += 1
-                    if offline_start is None:
-                        offline_start = ts
-                elif kind == "online":
-                    if offline_start is not None:
-                        downtime += ts - offline_start
-                        offline_start = None
-
-            if offline_start is not None:
-                downtime += now - offline_start
-
-            downtime = min(downtime, period_sec)
-            uptime_pct = max(0.0, min(100.0, 100.0 * (1.0 - downtime / period_sec)))
-            out.append({
-                "relay": r,
-                "drops": drops,
-                "downtime_sec": round(downtime, 1),
-                "uptime_pct": round(uptime_pct, 2),
-                "currently_offline": offline_start is not None,
-            })
-        return out
 
     def recent(self, limit: int = 100) -> list[dict]:
         rows = self._conn.execute(
@@ -117,8 +56,17 @@ class StateStore:
             for ts, r, ch, s in rows
         ]
 
+    def recent_sys(self, limit: int = 100) -> list[dict]:
+        rows = self._conn.execute(
+            """SELECT ts, relay, kind, detail FROM sys_events
+               ORDER BY ts DESC LIMIT ?""", (limit,)
+        ).fetchall()
+        return [
+            {"ts": ts, "relay": r, "kind": k, "detail": d}
+            for ts, r, k, d in rows
+        ]
+
     def since(self, since_ts: float, relay: str | None = None) -> list[dict]:
-        """События за период по возрастанию времени (для отчётов)."""
         if relay:
             rows = self._conn.execute(
                 """SELECT ts, relay, channel, state FROM events
@@ -177,10 +125,8 @@ class StateStore:
         return out
 
     def summary(self, since_ts: float) -> list[dict]:
-        """Сводка за период: суммарное время включения и число включений
-        по каждому реле/каналу. Возвращает [{relay, channel, on_sec, switches}]."""
+        """Сводка за период: суммарное время включения и число включений."""
         now = time.time()
-
         before: dict[tuple, bool] = {}
         rows = self._conn.execute(
             """SELECT e.relay, e.channel, e.state FROM events e
@@ -220,14 +166,72 @@ class StateStore:
 
         return sorted(out.values(), key=lambda x: (x["relay"], x["channel"]))
 
+    def link_summary(self, since_ts: float, relay_names: list[str], online_map: dict[str, bool | None]) -> list[dict]:
+        """Статистика надёжности связи за период: число обрывов, простой (сек) и Uptime %."""
+        now = time.time()
+        total_span = max(now - since_ts, 1.0)
+        res = []
+
+        for name in relay_names:
+            row = self._conn.execute(
+                """SELECT kind FROM sys_events
+                   WHERE relay = ? AND kind IN ('offline', 'online') AND ts < ?
+                   ORDER BY ts DESC LIMIT 1""",
+                (name, since_ts),
+            ).fetchone()
+
+            events = self._conn.execute(
+                """SELECT ts, kind FROM sys_events
+                   WHERE relay = ? AND kind IN ('offline', 'online') AND ts >= ?
+                   ORDER BY ts ASC""",
+                (name, since_ts),
+            ).fetchall()
+
+            offline_since: float | None = None
+            if row and row[0] == "offline":
+                offline_since = since_ts
+            elif not row and not events and online_map.get(name) is False:
+                offline_since = since_ts
+
+            drops = 0
+            downtime = 0.0
+            for ts, kind in events:
+                if kind == "offline":
+                    drops += 1
+                    if offline_since is None:
+                        offline_since = ts
+                elif kind == "online":
+                    if offline_since is not None:
+                        downtime += max(0.0, ts - offline_since)
+                        offline_since = None
+
+            if offline_since is not None:
+                downtime += max(0.0, now - offline_since)
+
+            downtime = min(downtime, total_span)
+            uptime_pct = round(max(0.0, (total_span - downtime) / total_span * 100.0), 1)
+            res.append({
+                "relay": name,
+                "drops": drops,
+                "downtime_sec": round(downtime, 1),
+                "uptime_pct": uptime_pct,
+                "online": online_map.get(name),
+            })
+        return res
+
     def cleanup(self, keep_days: int = 90):
         border = time.time() - keep_days * 86400
         cur1 = self._conn.execute("DELETE FROM events WHERE ts < ?", (border,))
         cur2 = self._conn.execute("DELETE FROM sys_events WHERE ts < ?", (border,))
         self._conn.commit()
         if cur1.rowcount or cur2.rowcount:
-            log.info("Чистка журнала: удалено %s событий, %s системных записей",
+            log.info("Чистка журнала: удалено %s переключений и %s системных записей",
                      cur1.rowcount, cur2.rowcount)
+
+
+def _natural_key(name: str):
+    import re
+    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", name)]
 
 
 class EventBroker:
@@ -250,46 +254,39 @@ class EventBroker:
                 q.put_nowait(event)
 
 
-def make_poller(drivers: dict, store: StateStore, broker: EventBroker, period: float,
-                on_since: dict[tuple[str, int], float] | None = None):
-    if on_since is None:
-        on_since = {}
-
-    async def poll_one(name: str, d, last: dict, link_state: dict):
+def make_poller(drivers: dict, store: StateStore, broker: EventBroker, period: float, on_state_cb=None):
+    async def poll_one(name: str, d, last: dict, known_online: dict):
         if getattr(d, "busy", False):
             return
         now = time.time()
         try:
             channels = await d.read_coils(2, retries=1)
         except Exception:
-            if link_state.get(name) is not False:
-                link_state[name] = False
+            if known_online.get(name) is not False:
+                known_online[name] = False
                 last.pop(name, None)
-                store.add_sys(now, name, "offline", "Потеряна связь с устройством")
+                store.add_sys_event(now, name, "offline", f"Потеряна связь с реле {name}")
                 broker.publish({"type": "unreachable", "relay": name})
                 log.warning("потеряна связь с реле: %s", name)
             return
 
-        if link_state.get(name) is False:
-            store.add_sys(now, name, "online", "Связь восстановлена")
-            log.info("связь восстановлена: %s", name)
-        link_state[name] = True
+        if known_online.get(name) is False:
+            store.add_sys_event(now, name, "online", f"Связь с реле {name} восстановлена")
+            log.info("связь с реле восстановлена: %s", name)
+        known_online[name] = True
 
         prev = last.get(name)
         if prev is None:
             for ch, state in enumerate(channels):
-                if state:
-                    on_since.setdefault((name, ch), now)
-                else:
-                    on_since.pop((name, ch), None)
+                if on_state_cb:
+                    on_state_cb(name, ch, state, now)
                 broker.publish({"ts": now, "relay": name, "channel": ch + 1, "state": state})
+            broker.publish({"type": "timers_sync"})
         elif prev != channels:
             for ch, (old, new) in enumerate(zip(prev, channels)):
                 if old != new:
-                    if new:
-                        on_since.setdefault((name, ch), now)
-                    else:
-                        on_since.pop((name, ch), None)
+                    if on_state_cb:
+                        on_state_cb(name, ch, new, now)
                     event = {"ts": now, "relay": name, "channel": ch + 1, "state": new}
                     store.add(now, name, ch, new)
                     broker.publish(event)
@@ -298,10 +295,10 @@ def make_poller(drivers: dict, store: StateStore, broker: EventBroker, period: f
 
     async def run():
         last: dict[str, list[bool]] = {}
-        link_state: dict[str, bool] = {}
+        known_online: dict[str, bool] = {}
         while True:
             await asyncio.gather(
-                *(poll_one(n, d, last, link_state) for n, d in drivers.items()),
+                *(poll_one(n, d, last, known_online) for n, d in list(drivers.items())),
                 return_exceptions=True,
             )
             await asyncio.sleep(period)

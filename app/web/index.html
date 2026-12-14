@@ -21,6 +21,75 @@ header {
 h1 { font-size: 18px; margin: 0; }
 .conn { display: flex; align-items: center; gap: 8px; color: var(--mut); font-size: 14px; }
 
+/* --- лаконичный таймер автоотключения ближе к кнопкам --- */
+.auto-timer {
+  --t-prog: 100%;
+  --t-accent: #60a5fa;
+  margin-left: auto;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 5px 13px 5px 9px; border-radius: 999px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  font-size: 13px; font-weight: 600; color: var(--text);
+  font-variant-numeric: tabular-nums;
+  animation: timer-pop .3s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: border-color .35s ease, color .35s ease, box-shadow .35s ease;
+}
+.auto-timer.hidden { display: none; }
+
+@keyframes timer-pop {
+  from { opacity: 0; transform: scale(0.9) translateY(-3px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.timer-ring {
+  position: relative; width: 20px; height: 20px; border-radius: 50%;
+  display: grid; place-items: center; flex-shrink: 0;
+  background: conic-gradient(var(--t-accent) var(--t-prog), rgba(148, 163, 184, 0.18) 0);
+  transition: background .4s linear;
+}
+.timer-ring::before {
+  content: ""; position: absolute; inset: 2.5px; border-radius: 50%;
+  background: #0f172a;
+}
+.timer-ring svg {
+  position: relative; z-index: 1; width: 11px; height: 11px;
+  fill: var(--t-accent); transition: fill .35s ease;
+}
+
+.auto-timer.running {
+  --t-accent: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.18);
+}
+.auto-timer.running .timer-ring svg {
+  animation: tick-bob 1s ease-in-out infinite;
+}
+
+.auto-timer.urgent {
+  --t-accent: #fbbf24;
+  color: #fef3c7;
+  border-color: rgba(251, 191, 36, 0.75);
+  animation: urgent-pulse 1s ease-in-out infinite;
+}
+.auto-timer.urgent .timer-ring svg {
+  animation: tick-shake 1s ease-in-out infinite;
+}
+
+@keyframes tick-bob {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.16); }
+}
+@keyframes tick-shake {
+  0%, 100% { transform: rotate(0deg) scale(1.08); }
+  25% { transform: rotate(-12deg) scale(1.15); }
+  75% { transform: rotate(12deg) scale(1.15); }
+}
+@keyframes urgent-pulse {
+  0%, 100% { box-shadow: 0 0 8px rgba(245, 158, 11, 0.2); }
+  50% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.48); }
+}
+
 /* --- анимация индикаторов связи --- */
 .dot {
   position: relative; width: 10px; height: 10px; border-radius: 50%;
@@ -83,6 +152,8 @@ h1 { font-size: 18px; margin: 0; }
 }
 
 .global-controls { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.auto-timer:not(.hidden) + .global-controls { margin-left: 0; }
+
 .ctl {
   --btn-bg: #1e293b;
   --glow: #64748b;
@@ -93,6 +164,7 @@ h1 { font-size: 18px; margin: 0; }
   min-width: 118px; padding: 9px 16px; border-radius: 9px;
   border: 1.75px solid transparent;
   font-weight: 600; color: var(--text); cursor: pointer;
+  font-variant-numeric: tabular-nums;
   background-color: var(--btn-bg);
   background-image: linear-gradient(var(--btn-bg), var(--btn-bg)),
                     linear-gradient(var(--glow), var(--glow));
@@ -102,7 +174,6 @@ h1 { font-size: 18px; margin: 0; }
 }
 .ctl:active:not(:disabled) { transform: scale(0.96); }
 
-/* --- сбалансированная неоновая пульсирующая подсветка по окончании операции --- */
 .ctl.on {
   --glow: #4ade80;
   --glow-mid: rgba(74, 222, 128, 0.65);
@@ -137,7 +208,6 @@ h1 { font-size: 18px; margin: 0; }
   50% { --neon-alpha: 0.56; }
 }
 
-/* --- бегущий огонёк вокруг активной групповой кнопки во время выполнения --- */
 .ctl.staging {
   background-image: linear-gradient(var(--btn-bg), var(--btn-bg)),
                     conic-gradient(
@@ -182,7 +252,7 @@ h1 { font-size: 18px; margin: 0; }
 .dropdown a:active { background: #334155; }
 .dropdown svg { width: 18px; height: 18px; fill: var(--mut); flex-shrink: 0; }
 
-/* --- сетка и карточки устройств с удлинённым шлейфом огонька --- */
+/* --- сетка и карточки устройств --- */
 main { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; padding: 20px; }
 
 .card {
@@ -212,7 +282,6 @@ main { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr
   height: 100%;
 }
 
-/* Плавная смена цветов без перезапуска spin-glow */
 .card.st-on {
   --glow: #4ade80;
   --glow-mid: rgba(74, 222, 128, 0.58);
@@ -258,8 +327,9 @@ main { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr
   transition: background-color .25s ease, transform .1s ease, box-shadow .25s ease, opacity .2s ease;
 }
 .ch:active:not(:disabled) { transform: scale(0.95); }
-.ch .lbl { font-size: 12px; font-weight: 400; opacity: .85; }
-.ch .st { font-size: 14px; }
+.ch .lbl { font-size: 13px; font-weight: 700; opacity: .95; }
+.ch .st { font-size: 13px; font-weight: 500; opacity: .9; }
+
 .ch.on {
   background: var(--ok);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 12px rgba(22, 163, 74, .35);
@@ -286,6 +356,12 @@ main { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr
   <h1>Панель управления реле</h1>
   <div class="conn">
     <span class="dot" id="connDot"></span><span id="connText">подключение…</span>
+  </div>
+  <div id="autoTimer" class="auto-timer hidden" title="Таймер автоматического отключения">
+    <span class="timer-ring" id="timerRing">
+      <svg viewBox="0 0 24 24"><path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61 1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.962 8.962 0 0 0 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9a8.994 8.994 0 0 0 7.03-14.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></svg>
+    </span>
+    <span id="autoTimerText"></span>
   </div>
   <div class="global-controls" id="globalControls">
     <button id="btnAll" class="ctl">Все</button>
@@ -319,14 +395,67 @@ main { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr
 
 const $ = (s, r = document) => r.querySelector(s);
 
-let devicesList = [];    // [{name, groups}] — порядок карточек
+let devicesList = [];    // [{name, groups}]
 let relays = {};         // name -> [bool, bool] | "unreachable"
 let groupChannels = {};  // группа -> [[имя, индексКанала], ...]
 let ws = null;
 let wsRetry = 2000;
 let stagedRunning = false;
-let activeTarget = null; // "all" | имя группы, которую нажали
-const busy = new Set();  // "имя:канал" — запросы в полёте
+let activeTarget = null;
+let maxOnMinutes = 0;
+let onSinceMap = {};     // "relay:1" -> unix_ts_sec
+const busy = new Set();
+
+// --- форматирование обратного отсчёта ---
+function fmtCountdown(sec) {
+  sec = Math.max(0, Math.ceil(sec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function updateTimersUI() {
+  const box = $("#autoTimer");
+  const txt = $("#autoTimerText");
+
+  if (!maxOnMinutes || Number(maxOnMinutes) <= 0) {
+    box.classList.add("hidden");
+    box.classList.remove("running", "urgent");
+    return;
+  }
+
+  box.classList.remove("hidden");
+  const limitSec = maxOnMinutes * 60;
+  const now = Date.now() / 1000;
+  let minRem = Infinity;
+
+  for (const d of devicesList) {
+    const st = relays[d.name];
+    if (!Array.isArray(st)) continue;
+    d.groups.forEach((_, idx) => {
+      const started = onSinceMap[`${d.name}:${idx + 1}`];
+      if (st[idx] && started) {
+        const rem = Math.max(0, limitSec - (now - started));
+        if (rem < minRem) minRem = rem;
+      }
+    });
+  }
+
+  box.classList.remove("running", "urgent");
+  if (minRem < Infinity) {
+    const pct = Math.max(0, Math.min(100, (minRem / limitSec) * 100));
+    box.style.setProperty("--t-prog", `${pct.toFixed(1)}%`);
+    txt.textContent = fmtCountdown(minRem);
+    box.classList.add(minRem <= 60 ? "urgent" : "running");
+  } else {
+    box.style.setProperty("--t-prog", "100%");
+    txt.textContent = `${maxOnMinutes} мин`;
+  }
+}
+
+setInterval(updateTimersUI, 1000);
 
 // --- логика выпадающего меню (Android overflow menu) ---
 (function initMenu() {
@@ -395,6 +524,10 @@ function connect() {
     if (m.type === "snapshot") {
       relays = m.relays;
       render();
+    } else if (m.type === "timers") {
+      maxOnMinutes = Number(m.max_on_minutes) || 0;
+      onSinceMap = m.on_since || {};
+      updateTimersUI();
     } else if (m.type === "unreachable") {
       relays[m.relay] = "unreachable";
       render();
@@ -409,6 +542,12 @@ function connect() {
         relays[m.relay] = [false, false];
       }
       relays[m.relay][m.channel - 1] = m.state;
+      const key = `${m.relay}:${m.channel}`;
+      if (m.state) {
+        if (!onSinceMap[key]) onSinceMap[key] = m.ts || (Date.now() / 1000);
+      } else {
+        delete onSinceMap[key];
+      }
       render();
     }
   };
@@ -504,6 +643,7 @@ function render() {
     }
   }
   renderHeader();
+  updateTimersUI();
 }
 
 // --- подсчёт состояния набора каналов ---
@@ -534,11 +674,11 @@ function paintAll(btn, members) {
   else cls = "mixed";
   const isRunning = stagedRunning && (activeTarget === "all" || activeTarget === null);
   btn.className = "ctl " + cls + (isRunning ? " staging" : "");
-  btn.textContent = isRunning ? "Все (пуск…)" : "Все";
+  btn.textContent = "Все";
   btn.disabled = false;
 }
 
-// --- кнопки групп: счётчик "05/30" ---
+// --- кнопки групп ---
 function paintGroup(btn, members, name) {
   const s = countState(members);
   if (s.known === 0) {
@@ -554,7 +694,7 @@ function paintGroup(btn, members, name) {
   const isRunning = stagedRunning && (activeTarget === name || activeTarget === "all" || activeTarget === null);
   btn.className = "ctl " + cls + (isRunning ? " staging" : "");
   const counter = String(s.on).padStart(2, "0") + "/" + String(s.known).padStart(2, "0");
-  btn.textContent = name + ": " + counter + (isRunning ? " …" : "");
+  btn.textContent = name + ": " + counter;
   btn.disabled = false;
 }
 

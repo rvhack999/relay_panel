@@ -11,13 +11,13 @@
   свой список, например {"groups": ["group1", "tech"]}.
 """
 
-DEVICE_DEFAULTS = {"port": 5000, "unit": 1}
+DEVICE_DEFAULTS = {"port": 5005, "unit": 255}
 
 DEVICES = [
     {
       "name": f"PVN-{i}",
-      "host": f"192.168.1.{100+i}",
+      "host": f"192.168.1.{i}",
       "unit": 255
     }
-    for i in range(1, 10)
+    for i in range(111, 113)
   ]

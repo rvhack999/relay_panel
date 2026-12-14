@@ -21,12 +21,11 @@ CSV_PATH = os.getenv("RELAYS_CSV", "relays.csv")
 LEASES_PATH = os.getenv("LEASES", "/var/lib/misc/dnsmasq.leases")
 DNSMASQ_OUT = os.getenv("DNSMASQ_OUT", "relays.dnsmasq")
 DNSMASQ_CONF = os.getenv("DNSMASQ_CONF", "/etc/dnsmasq.d/relays.conf")
-IP_START = os.getenv("IP_START", "192.168.50.101")
-# MAC-префикс плат на W5500 (WIZnet). Если у ваших плат другой — enroll --all.
+IP_START = os.getenv("IP_START", "192.168.1.111")
 WIZNET_PREFIX = "00:08:DC"
 
 CSV_FIELDS = ["mac", "name", "ip", "modbus", "groups"]
-DEFAULT_GROUPS = "GROZA;PEROED"
+DEFAULT_GROUPS = "Система 1;Система 2"
 
 
 def load_csv() -> list[dict]:
@@ -44,7 +43,6 @@ def save_csv(rows: list[dict]):
 
 
 def parse_leases() -> list[dict]:
-    """Аренды dnsmasq: 'ts mac ip hostname clientid'."""
     out = []
     try:
         with open(LEASES_PATH) as f:
@@ -108,23 +106,11 @@ def cmd_enroll(only_wiznet: bool = True):
     save_csv(rows)
     write_dnsmasq(rows)
 
-    print()
-    print("Дальше руками:")
-    if os.path.exists(DNSMASQ_CONF):
-        print(f"  1) перезапустите dnsmasq:  systemctl restart dnsmasq")
-    else:
-        print(f"  1) добавьте в /etc/dnsmasq.conf строку:  conf-dir=/etc/dnsmasq.d")
-        print(f"     скопируйте {DNSMASQ_OUT} -> {DNSMASQ_CONF}")
-        print(f"  2) systemctl restart dnsmasq")
-    print("  3) перезагрузите зарегистрированные платы (достаньте и вставьте патч-корд),")
-    print("     чтобы они получили закреплённые IP")
-    print("  4) наклейте на каждую плату ярлык с именем relay-NN")
-
 
 def write_dnsmasq(rows: list[dict]):
     with open(DNSMASQ_OUT, "w") as f:
         f.write("# Резервации реле — генерируется provision.py, не правьте руками\n")
-        f.write("dhcp-range=192.168.50.100,192.168.50.200,12h\n\n")
+        f.write("dhcp-range=192.168.1.100,192.168.1.200,12h\n\n")
         for r in rows:
             f.write(f"dhcp-host={r['mac']},{r['ip']}  # {r['name']}\n")
     print(f"Резервации записаны: {DNSMASQ_OUT}")
@@ -139,19 +125,16 @@ def cmd_devices():
         os.replace("devices.py", backup)
         print(f"Старый реестр сохранён как {backup}")
     with open("devices.py", "w") as f:
-        f.write('"""Реестр устройств панели — СГЕНЕРИРОВАНО provision.py.\n\n'
-                'Ручные правки будут потеряны при следующем запуске provision.py devices.\n'
-                'Правьте relays.csv и перегенерируйте.\n"""\n\n')
-        f.write("DEVICE_DEFAULTS = {\"port\": 5000, \"unit\": 255}\n\n")
+        f.write('"""Реестр устройств панели — СГЕНЕРИРОВАНО provision.py."""\n\n')
+        f.write("DEVICE_DEFAULTS = {\"port\": 5005, \"unit\": 255}\n\n")
         f.write("DEVICES = [\n")
         for r in rows:
             groups = r.get("groups") or DEFAULT_GROUPS
             gl = ", ".join(f'"{g.strip()}"' for g in groups.split(";") if g.strip())
-            f.write(f"    {{\"name\": \"{r['name']}\", \"host\": \"{r['ip']}\","
-                    f" \"unit\": {r.get('modbus') or 255}, \"groups\": [{gl}]}},\n")
+            f.write(f"    {{\"name\": \"{r['name']}\", \"host\": \"{r['ip']}\", "
+                    f"\"unit\": {r.get('modbus') or 255}, \"groups\": [{gl}]}},\n")
         f.write("]\n")
     print(f"Сгенерирован devices.py: {len(rows)} реле.")
-    print("Дальше: docker compose up -d --build")
 
 
 def main():

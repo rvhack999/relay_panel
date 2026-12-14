@@ -8,86 +8,45 @@
 :root{--bg:#0f172a;--card:#1e293b;--line:#334155;--text:#e2e8f0;--mut:#94a3b8;--ok:#16a34a;--off:#dc2626;--acc:#4f8cff}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--text)}
-header{
-  position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:12px 20px;
-  background:rgba(30,41,59,0.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)
-}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:12px 20px;background:rgba(30,41,59,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 h1{font-size:18px;margin:0}
-a.btn{
-  padding:8px 14px;border-radius:8px;background:#475569;color:#fff;text-decoration:none;font-weight:600;
-  transition:filter .2s ease, transform .1s ease
-}
-a.btn:hover{filter:brightness(1.1)}
-a.btn:active{transform:scale(0.96)}
+a.btn{padding:8px 14px;border-radius:8px;background:#475569;color:#fff;text-decoration:none;font-weight:600;transition:background .15s,transform .1s}
+a.btn:hover{background:#64748b}
+a.btn:active{transform:scale(.96)}
 
-/* --- выпадающее меню --- */
 .menu-wrap{position:relative;display:inline-flex;margin-left:auto}
-.menu-btn{
-  width:38px;height:38px;padding:0;border:0;border-radius:50%;
-  background:transparent;color:var(--text);cursor:pointer;
-  display:flex;align-items:center;justify-content:center;
-  transition:background .15s, transform .2s ease
-}
-.menu-btn:hover,.menu-btn.active{background:#334155}
-.menu-btn.active{transform:rotate(90deg)}
+.menu-btn{width:38px;height:38px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--text);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s,transform .2s ease}
+.menu-btn:hover{background:#334155}
+.menu-btn.active{background:#334155;transform:rotate(90deg)}
 .menu-btn svg{width:22px;height:22px;fill:currentColor}
-.dropdown{
-  position:absolute;right:0;top:calc(100% + 6px);min-width:195px;
-  background:var(--card);border:1px solid var(--line);border-radius:12px;
-  box-shadow:0 10px 25px rgba(0,0,0,.55);padding:6px 0;
-  opacity:0;transform:translateY(-6px) scale(.97);transform-origin:top right;
-  pointer-events:none;transition:opacity .15s ease, transform .15s ease;z-index:20
-}
+.dropdown{position:absolute;right:0;top:calc(100% + 6px);min-width:195px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 25px rgba(0,0,0,.55);padding:6px 0;opacity:0;transform:translateY(-6px) scale(.97);transform-origin:top right;pointer-events:none;transition:opacity .15s ease,transform .15s ease;z-index:20}
 .dropdown.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}
-.dropdown a{
-  display:flex;align-items:center;gap:12px;padding:10px 16px;color:var(--text);
-  text-decoration:none;font-size:14px;font-weight:500;transition:background .12s
-}
+.dropdown a{display:flex;align-items:center;gap:12px;padding:10px 16px;color:var(--text);text-decoration:none;font-size:14px;font-weight:500;transition:background .15s}
 .dropdown a:hover{background:#334155}
 .dropdown svg{width:18px;height:18px;fill:var(--mut);flex-shrink:0}
 
-main{max-width:900px;margin:0 auto;padding:20px;display:grid;gap:20px}
-.card{
-  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;
-  opacity:0;animation:card-in .35s cubic-bezier(0.22,1,0.36,1) forwards;
-  transition:border-color .25s ease, box-shadow .25s ease
-}
-.card:nth-of-type(1){animation-delay:0ms}
-.card:nth-of-type(2){animation-delay:60ms}
-.card:hover{border-color:#475569;box-shadow:0 8px 20px rgba(0,0,0,.25)}
-@keyframes card-in{
-  from{opacity:0;transform:translateY(10px) scale(0.99)}
-  to{opacity:1;transform:translateY(0) scale(1)}
-}
-
+main{max-width:920px;margin:0 auto;padding:20px;display:grid;gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;animation:fade-up .35s cubic-bezier(.22,1,.36,1) backwards}
+.card:nth-child(2){animation-delay:60ms}
+@keyframes fade-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 h2{font-size:16px;margin:0 0 12px}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
 .field{display:flex;flex-direction:column;gap:4px}
 .field label{font-size:13px;color:var(--mut)}
-.field input{
-  background:#0f172a;border:1px solid var(--line);border-radius:8px;color:var(--text);
-  padding:8px 10px;font:inherit;width:155px;transition:border-color .2s ease
-}
+.field input{background:#0f172a;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px 10px;font:inherit;width:140px;transition:border-color .15s}
 .field input:focus{outline:none;border-color:var(--acc)}
 .field input.wide{width:220px}
-button{
-  border:0;border-radius:8px;font-weight:600;color:#fff;cursor:pointer;padding:8px 14px;background:var(--acc);
-  transition:filter .2s ease, transform .1s ease, background-color .2s ease
-}
-button:hover:not(:disabled){filter:brightness(1.1)}
-button:active:not(:disabled){transform:scale(0.96)}
+button{border:0;border-radius:8px;font-weight:600;color:#fff;cursor:pointer;padding:8px 14px;background:var(--acc);transition:filter .15s,transform .1s}
+button:hover{filter:brightness(1.1)}
+button:active{transform:scale(.96)}
 button.danger{background:var(--off)}
 button.mini{padding:4px 10px;font-size:13px;background:#475569}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
-tbody tr{transition:background-color .15s ease}
-tbody tr:hover{background:rgba(255,255,255,.03)}
+tbody tr{transition:background .15s}
+tbody tr:hover{background:rgba(51,65,85,.35)}
 th{color:var(--mut);font-weight:500}
-#msg{
-  padding:10px 14px;border-radius:8px;display:none;margin-bottom:4px;
-  animation:fade-in .2s ease
-}
-@keyframes fade-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+#msg{padding:10px 14px;border-radius:8px;display:none;margin-bottom:4px;animation:fade-up .2s ease}
 #msg.ok{display:block;background:#14532d}
 #msg.err{display:block;background:#7f1d1d}
 .mut{color:var(--mut);font-size:13px}
@@ -103,7 +62,7 @@ th{color:var(--mut);font-weight:500}
     </button>
     <nav id="menuDrop" class="dropdown">
       <a href="/">
-        <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>
         <span>Панель управления</span>
       </a>
       <a href="/reports.html">
@@ -129,7 +88,7 @@ th{color:var(--mut);font-weight:500}
       <div class="field"><label>Автоотключение, мин (0 = откл)</label><input id="maxOn" type="number" step="1" min="0" max="10080"></div>
       <button id="saveSettings">Сохранить</button>
     </div>
-    <p class="mut">Задержка — пауза между каналами при массовом включении. Автоотключение — лимит непрерывной работы канала. Всё применяется сразу.</p>
+    <p class="mut">Задержка — пауза между каналами при массовом включении. Автоотключение — максимальное время непрерывной работы любого канала (0 — без ограничений).</p>
   </section>
 
   <section class="card">
@@ -141,10 +100,10 @@ th{color:var(--mut);font-weight:500}
     <h2 style="margin-top:16px" id="formTitle">Добавить реле</h2>
     <div class="row">
       <div class="field"><label>Имя</label><input id="fName" class="wide" placeholder="relay-02"></div>
-      <div class="field"><label>IP или хост</label><input id="fHost" class="wide" placeholder="192.168.50.102"></div>
-      <div class="field"><label>Порт</label><input id="fPort" type="number" value="5000"></div>
+      <div class="field"><label>IP или хост</label><input id="fHost" class="wide" placeholder="192.168.1.112"></div>
+      <div class="field"><label>Порт</label><input id="fPort" type="number" value="5005"></div>
       <div class="field"><label>Modbus-адрес</label><input id="fUnit" type="number" value="255"></div>
-      <div class="field"><label>Группы (канал 1, канал 2)</label><input id="fGroups" class="wide" placeholder="GROZA, PEROED"></div>
+      <div class="field"><label>Группы (канал 1, канал 2)</label><input id="fGroups" class="wide" placeholder="Система 1, Система 2"></div>
       <button id="submitRelay">Добавить</button>
       <button class="mini" id="cancelEdit" style="display:none">Отмена</button>
     </div>
@@ -156,21 +115,11 @@ th{color:var(--mut);font-weight:500}
 const $=(s,r=document)=>r.querySelector(s);
 let editing=null, config=null;
 
-(function initMenu() {
-  const btn = $("#menuBtn"), drop = $("#menuDrop");
-  btn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const opened = drop.classList.toggle("open");
-    btn.classList.toggle("active", opened);
-  });
-  document.addEventListener("click", (e) => {
-    if (!drop.contains(e.target) && e.target !== btn) {
-      drop.classList.remove("open"); btn.classList.remove("active");
-    }
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { drop.classList.remove("open"); btn.classList.remove("active"); }
-  });
+(function initMenu(){
+  const btn=$("#menuBtn"), drop=$("#menuDrop");
+  btn.addEventListener("click",e=>{e.stopPropagation();const o=drop.classList.toggle("open");btn.classList.toggle("active",o);});
+  document.addEventListener("click",e=>{if(!drop.contains(e.target)&&e.target!==btn){drop.classList.remove("open");btn.classList.remove("active");}});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"){drop.classList.remove("open");btn.classList.remove("active");}});
 })();
 
 function msg(ok,text){const m=$("#msg");m.className=ok?"ok":"err";m.textContent=text;
@@ -220,14 +169,14 @@ function startEdit(r){
   $("#fGroups").value=r.groups.join(", ");
   $("#submitRelay").textContent="Сохранить";
   $("#cancelEdit").style.display="";
-  $("#fName").scrollIntoView({behavior:"smooth",block:"center"});
+  $("#fName").scrollIntoView({block:"center"});
 }
 
 function resetForm(){
   editing=null;
   $("#formTitle").textContent="Добавить реле";
   $("#fName").value="";$("#fHost").value="";
-  $("#fPort").value=5000;$("#fUnit").value=255;$("#fGroups").value="";
+  $("#fPort").value=5005;$("#fUnit").value=255;$("#fGroups").value="";
   $("#submitRelay").textContent="Добавить";
   $("#cancelEdit").style.display="none";
 }
@@ -264,12 +213,9 @@ $("#saveSettings").addEventListener("click",async()=>{
   try{
     await api("/api/settings",{method:"POST",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        switch_delay:+$("#delay").value,
-        poll_period:+$("#poll").value,
-        timeout:+$("#timeout").value,
-        max_on_minutes:+$("#maxOn").value
-      })});
+      body:JSON.stringify({switch_delay:+$("#delay").value,
+        poll_period:+$("#poll").value,timeout:+$("#timeout").value,
+        max_on_minutes:+$("#maxOn").value})});
     msg(true,"Настройки сохранены");await load();
   }catch(e){msg(false,e.message);}
 });

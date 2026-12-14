@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import admin, reports
@@ -15,7 +15,7 @@ from .state import EventBroker, StateStore, make_poller
 log = logging.getLogger("main")
 logging.basicConfig(level=logging.INFO)
 
-app = FastAPI(title="Relay Backend", version="3.7")
+app = FastAPI(title="Relay Backend", version="3.6")
 
 ACTIONS = ("on", "off", "toggle")
 MASS_ACTIONS = ("on", "off")
@@ -33,10 +33,30 @@ for name, cfg in settings.relays.items():
     for idx, g in enumerate(cfg.get("groups", [])):
         group_channels.setdefault(g, []).append((name, idx))
 
-# Время непрерывной работы каналов: (relay_name, ch_0based) -> timestamp включения
+poller_task: asyncio.Task | None = None
+# Время (unix timestamp), когда каждый включённый канал перешёл в состояние ВКЛ: {(name, ch): ts}
 channel_on_since: dict[tuple[str, int], float] = {}
 
-poller_task: asyncio.Task | None = None
+
+def track_channel_time(name: str, ch: int, state: bool, ts: float | None = None):
+    key = (name, ch)
+    if state:
+        if key not in channel_on_since:
+            channel_on_since[key] = ts or time.time()
+    else:
+        channel_on_since.pop(key, None)
+
+
+def timer_payload() -> dict:
+    return {
+        "type": "timers",
+        "max_on_minutes": settings.max_on_minutes,
+        "on_since": {f"{n}:{ch + 1}": ts for (n, ch), ts in channel_on_since.items()},
+    }
+
+
+def broadcast_timers():
+    broker.publish(timer_payload())
 
 
 async def drive(name: str, d: RelayDriver, action: str, ch: int, retries: int = 2):
@@ -44,10 +64,8 @@ async def drive(name: str, d: RelayDriver, action: str, ch: int, retries: int = 
     try:
         if action == "on":
             await d.write_coil(ch, True, retries=retries)
-            channel_on_since.setdefault((name, ch), time.time())
         elif action == "off":
             await d.write_coil(ch, False, retries=retries)
-            channel_on_since.pop((name, ch), None)
         else:
             await d.toggle_coil(ch)
     finally:
@@ -55,9 +73,10 @@ async def drive(name: str, d: RelayDriver, action: str, ch: int, retries: int = 
 
 
 def publish_ui(name: str, ch: int, state: bool):
-    """Мгновенное обновление панели. В журнал это запишет опросчик,
-    когда увидит реальное изменение — дублей в базе не будет."""
-    broker.publish({"ts": time.time(), "relay": name, "channel": ch + 1, "state": state})
+    now = time.time()
+    track_channel_time(name, ch, state, now)
+    broker.publish({"ts": now, "relay": name, "channel": ch + 1, "state": state})
+    broadcast_timers()
 
 
 async def current_status() -> dict:
@@ -65,7 +84,10 @@ async def current_status() -> dict:
         if d.online is False:
             return name, "unreachable"
         try:
-            return name, await d.read_coils(2, retries=1)
+            st = await d.read_coils(2, retries=1)
+            for ch, val in enumerate(st):
+                track_channel_time(name, ch, val)
+            return name, st
         except Exception:
             return name, "unreachable"
 
@@ -73,14 +95,13 @@ async def current_status() -> dict:
     return dict(pairs)
 
 
-# --- ступенчатое массовое включение (сглаживание пусковых токов) ---
+# --- ступенчатое массовое включение ---
 
 staged_running = False
 staged_task: asyncio.Task | None = None
 
 
 async def staged_on(pairs: list[tuple[str, int]], label: str):
-    """Последовательно включает доступные каналы с паузой switch_delay."""
     global staged_running
     broker.publish({"type": "staged", "running": True, "label": label})
     try:
@@ -101,7 +122,6 @@ async def staged_on(pairs: list[tuple[str, int]], label: str):
                     await asyncio.sleep(settings.switch_delay)
             except Exception as e:
                 log.warning("Ступень %s (%s) — сбой связи: %r", n, label, e)
-                store.add_sys(time.time(), n, "offline", "Сбой связи при каскадном пуске")
                 broker.publish({"type": "unreachable", "relay": n})
     except asyncio.CancelledError:
         log.info("Ступенчатое включение (%s) отменено выключением", label)
@@ -112,8 +132,6 @@ async def staged_on(pairs: list[tuple[str, int]], label: str):
 
 
 def cancel_staged():
-    """Остановить ступенчатое включение, если оно идёт.
-    Любое массовое выключение главнее очереди включения."""
     global staged_task, staged_running
     if staged_task is not None and not staged_task.done():
         staged_task.cancel()
@@ -145,7 +163,6 @@ async def start_staged(pairs: list[tuple[str, int]], label: str):
 
 
 async def run_action(action: str, pairs: list[tuple[str, int]], label: str):
-    """Включение — ступенями в фоне, выключение — мгновенно параллельно."""
     if action == "on":
         resp = await start_staged(pairs, label)
         resp["label"] = label
@@ -158,10 +175,12 @@ async def run_action(action: str, pairs: list[tuple[str, int]], label: str):
     jobs = [drive(n, drivers[n], action, ch, retries=1) for n, ch in active]
     results = await asyncio.gather(*jobs, return_exceptions=True)
 
-    for (n, _), res in zip(active, results):
+    for (n, ch), res in zip(active, results):
         if isinstance(res, Exception):
             skipped.add(n)
             broker.publish({"type": "unreachable", "relay": n})
+        else:
+            publish_ui(n, ch, False)
 
     return {
         "ok": True,
@@ -171,12 +190,20 @@ async def run_action(action: str, pairs: list[tuple[str, int]], label: str):
     }
 
 
-async def auto_off_watchdog():
-    """Контроллер автоотключения каналов при превышении max_on_minutes."""
+# --- фоновые задачи: очистка БД и таймер автоотключения ---
+
+async def periodic_cleanup():
     while True:
-        await asyncio.sleep(5)
+        await asyncio.sleep(86400)
+        store.cleanup(keep_days=90)
+
+
+async def auto_off_watchdog():
+    """Контролирует максимальное время непрерывной работы каналов."""
+    while True:
+        await asyncio.sleep(2)
         limit_min = settings.max_on_minutes
-        if limit_min <= 0:
+        if not limit_min or limit_min <= 0:
             continue
         limit_sec = limit_min * 60
         now = time.time()
@@ -187,33 +214,36 @@ async def auto_off_watchdog():
         for n, ch in expired:
             d = drivers.get(n)
             if not d or d.online is False:
+                channel_on_since.pop((n, ch), None)
+                broadcast_timers()
                 continue
             try:
                 await drive(n, d, "off", ch, retries=1)
                 publish_ui(n, ch, False)
-                msg = f"Канал {ch + 1} отключён по таймеру ({limit_min} мин)"
-                store.add_sys(time.time(), n, "auto_off", msg)
-                broker.publish({"type": "notice", "text": f"{n}: {msg}"})
-                log.info("Автовыключение: %s (%s)", n, msg)
+                msg = f"Автоотключение: {n} канал {ch + 1} (превышен лимит {limit_min} мин)"
+                store.add_sys_event(now, n, "auto_off", msg)
+                broker.publish({"type": "notice", "text": msg})
+                log.info(msg)
             except Exception as e:
-                log.warning("Ошибка автовыключения %s канал %s: %r", n, ch + 1, e)
+                log.warning("Не удалось выполнить автоотключение %s к.%s: %r", n, ch + 1, e)
 
 
-async def periodic_cleanup():
-    while True:
-        await asyncio.sleep(86400)
-        store.cleanup(keep_days=90)
+def _start_poller():
+    global poller_task
+    if poller_task is not None:
+        poller_task.cancel()
+    poller_task = asyncio.create_task(
+        make_poller(drivers, store, broker, settings.poll_period, on_state_cb=track_channel_time)()
+    )
+    app.state.tasks.append(poller_task)
 
 
 @app.on_event("startup")
 async def startup():
-    global poller_task
     app.state.tasks = []
-    poller_task = asyncio.create_task(
-        make_poller(drivers, store, broker, settings.poll_period, channel_on_since)())
-    app.state.tasks.append(poller_task)
-    app.state.tasks.append(asyncio.create_task(auto_off_watchdog()))
+    _start_poller()
     app.state.tasks.append(asyncio.create_task(periodic_cleanup()))
+    app.state.tasks.append(asyncio.create_task(auto_off_watchdog()))
 
 
 # --- устройства и группы ---
@@ -232,18 +262,7 @@ async def list_groups():
     return {g: [n for n, _ in members] for g, members in group_channels.items()}
 
 
-# --- документация ---
-
-@app.get("/readme")
-async def get_readme():
-    base = Path(__file__).resolve().parent
-    for candidate in (base.parent / "README.md", base / "README.md"):
-        if candidate.exists():
-            return PlainTextResponse(candidate.read_text(encoding="utf-8"))
-    raise HTTPException(404, "Файл README.md не найден")
-
-
-# --- отчёты и журналы ---
+# --- отчёты и системный журнал ---
 
 @app.get("/relays/export/csv")
 async def export_csv(hours: float = 24, relay: str | None = None):
@@ -275,18 +294,19 @@ async def summary(hours: float = 24):
     return store.summary(time.time() - hours * 3600)
 
 
-@app.get("/relays/link_summary")
-async def link_summary(hours: float = 24):
-    if not 0.1 <= hours <= 24 * 90:
-        raise HTTPException(400, "hours: 0.1..2160")
-    return store.link_summary(time.time() - hours * 3600, list(settings.relays.keys()))
-
-
 @app.get("/relays/history")
 async def history(limit: int = 100):
     if not 1 <= limit <= 1000:
         raise HTTPException(400, "limit: 1..1000")
     return store.recent(limit)
+
+
+@app.get("/relays/link_summary")
+async def link_summary(hours: float = 24):
+    if not 0.1 <= hours <= 24 * 90:
+        raise HTTPException(400, "hours: 0.1..2160")
+    online_map = {n: d.online for n, d in drivers.items()}
+    return store.link_summary(time.time() - hours * 3600, list(drivers.keys()), online_map)
 
 
 @app.get("/relays/sys_history")
@@ -296,20 +316,17 @@ async def sys_history(limit: int = 100):
     return store.recent_sys(limit)
 
 
-# --- горячая перенастройка (админ-API) ---
+# --- горячая перенастройка ---
 
 async def apply_config():
-    """Перестроить драйверы, группы и опросчик после правки конфигурации.
-    Вызывается админ-API; перезапуск контейнера не нужен."""
-    global poller_task
     cancel_staged()
     settings.reload()
 
     for name in [n for n in drivers if n not in settings.relays]:
         d = drivers.pop(name)
-        channel_on_since.pop((name, 0), None)
-        channel_on_since.pop((name, 1), None)
         asyncio.create_task(d.close())
+        for k in [k for k in channel_on_since if k[0] == name]:
+            channel_on_since.pop(k, None)
 
     rebuilt_drivers: dict[str, RelayDriver] = {}
     for name, cfg in settings.relays.items():
@@ -321,6 +338,7 @@ async def apply_config():
         else:
             cur.timeout = settings.timeout
             rebuilt_drivers[name] = cur
+
     drivers.clear()
     drivers.update(rebuilt_drivers)
 
@@ -331,11 +349,8 @@ async def apply_config():
     group_channels.clear()
     group_channels.update(gc)
 
-    if poller_task is not None:
-        poller_task.cancel()
-    poller_task = asyncio.create_task(
-        make_poller(drivers, store, broker, settings.poll_period, channel_on_since)())
-    app.state.tasks.append(poller_task)
+    _start_poller()
+    broadcast_timers()
     log.info("Конфигурация применена: %s реле, опросчик перезапущен", len(drivers))
 
 
@@ -367,7 +382,7 @@ async def group_action(group: str, action: str):
     return await run_action(action, list(group_channels[group]), f"группа {group}")
 
 
-# --- одиночные действия (канал 1-based, как шлёт панель) ---
+# --- одиночные действия ---
 
 @app.post("/relays/{name}/{action}")
 async def relay_action(name: str, action: str, channel: int = 1):
@@ -386,7 +401,7 @@ async def relay_action(name: str, action: str, channel: int = 1):
     return {"ok": True, "relay": name, "channel": channel, "action": action}
 
 
-# --- WebSocket: снапшот при подключении + поток изменений ---
+# --- WebSocket ---
 
 @app.websocket("/ws")
 async def ws(sock: WebSocket):
@@ -394,10 +409,11 @@ async def ws(sock: WebSocket):
     q = broker.subscribe()
     try:
         await sock.send_json({"type": "snapshot", "relays": await current_status()})
+        await sock.send_json(timer_payload())
         await sock.send_json({"type": "staged", "running": staged_running})
         while True:
             ev = await q.get()
-            if ev.get("type") in ("unreachable", "staged", "notice"):
+            if ev.get("type") in ("unreachable", "staged", "notice", "timers"):
                 await sock.send_json(ev)
             else:
                 await sock.send_json({"type": "state", "relay": ev["relay"],
@@ -409,9 +425,18 @@ async def ws(sock: WebSocket):
         broker.unsubscribe(q)
 
 
-# --- статика (последней строкой — перехватывает все оставшиеся пути) ---
+# --- инструкция из README.md и статика ---
 
+BASE_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = Path(__file__).parent / "web"
+
+
+@app.get("/readme")
+async def get_readme():
+    readme_file = BASE_DIR / "README.md"
+    if not readme_file.exists():
+        raise HTTPException(404, "Файл README.md не найден")
+    return {"content": readme_file.read_text(encoding="utf-8")}
 
 
 @app.get("/settings.html", dependencies=[Depends(admin.check_auth)])
