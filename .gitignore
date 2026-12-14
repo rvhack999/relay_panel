@@ -3,3 +3,4 @@ wheels/
 __pycache__/
 *.pyc
 .env
+wheels/
